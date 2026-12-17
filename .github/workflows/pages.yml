@@ -21,44 +21,42 @@ jobs:
       - name: Unpack site
         run: |
           set -eux
-          ls -la
           ls -la *.zip
           mkdir -p _site _unzip
           for z in *.zip; do unzip -q -o "$z" -d _unzip; done
-          find _unzip -maxdepth 3 | head -n 100
-          find _unzip -name api.json -exec ls -l {} +
           python3 - <<'PY'
           import json, glob, os, shutil
+          def is_hn(site):
+              t = str(site.get('key','')) + str(site.get('name',''))
+              return '红牛' in t or 'hongniu' in t.lower()
           cands = []
           for p in sorted(glob.glob('_unzip/**/api.json', recursive=True)):
               try:
                   d = json.load(open(p, encoding='utf-8'))
                   s = d.get('sites', []) if isinstance(d, dict) else []
-                  first = s[0] if s else {}
-                  print('CANDIDATE', p, os.path.getsize(p), 'sites', len(s), 'first_key', first.get('key'), 'first_name', first.get('name'))
-                  cands.append((p, len(s), str(first.get('key','')) + str(first.get('name',''))))
+                  hn = [(i, x.get('key'), x.get('name')) for i, x in enumerate(s) if is_hn(x)]
+                  print('CANDIDATE', p, 'sites', len(s), 'first', s[0].get('key') if s else None, s[0].get('name') if s else None, 'hongniu', hn)
+                  cands.append((p, len(s)))
               except Exception as e:
                   print('CANDIDATE_BAD', p, e)
-          chosen = None
-          for p, n, first in cands:
-              if n == 199 and '红牛' in first:
-                  chosen = p
-                  break
-          if chosen is None:
-              for p, n, first in cands:
-                  if p == '_unzip/site/api.json':
-                      chosen = p
-                      break
-          if chosen is None and cands:
+          chosen = '_unzip/site/api.json'
+          if not os.path.isfile(chosen):
               chosen = max(cands, key=lambda x: x[1])[0]
           print('CHOSEN', chosen)
-          assert chosen, 'no api.json found'
           base = '_unzip/site' if os.path.isdir('_unzip/site') else os.path.dirname(chosen)
-          print('BASE', base)
           shutil.copytree(base, '_site', dirs_exist_ok=True)
           shutil.copyfile(chosen, '_site/api.json')
           d = json.load(open('_site/api.json', encoding='utf-8'))
           s = d.get('sites', [])
+          hn = [i for i, x in enumerate(s) if is_hn(x)]
+          print('HONGNIU_INDEXES', hn)
+          if hn and hn[0] != 0:
+              s.insert(0, s.pop(hn[0]))
+              d['sites'] = s
+              json.dump(d, open('_site/api.json', 'w', encoding='utf-8'), ensure_ascii=False)
+              print('MOVED_HONGNIU_TO_FIRST')
+          if not hn:
+              print('ALL_SITES', [(x.get('key'), x.get('name')) for x in s])
           print('FINAL sites', len(s), 'first_key', s[0].get('key') if s else None, 'first_name', s[0].get('name') if s else None)
           PY
           printf 'ysc.loc.cc\n' > _site/CNAME
