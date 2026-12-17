@@ -1,0 +1,43 @@
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack site
+        run: |
+          set -eux
+          ls -la
+          mkdir -p _site _unzip
+          unzip -q -o ./*.zip -d _unzip
+          find _unzip -maxdepth 2 | head -n 100
+          if [ -f _unzip/site/api.json ]; then SRC=_unzip/site; elif [ -f _unzip/api.json ]; then SRC=_unzip; else SRC=$(dirname "$(find _unzip -name api.json | head -n 1)"); fi
+          echo "SRC=$SRC"
+          cp -a "$SRC"/. _site/
+          printf 'ysc.loc.cc\n' > _site/CNAME
+          if [ ! -f _site/index.html ]; then printf '<!doctype html><meta charset="utf-8"><title>ysc</title><h1>ysc</h1><a href="api.json">api.json</a>\n' > _site/index.html; fi
+          touch _site/.nojekyll
+          ls -la _site | head -n 100
+          python3 -c "import json; d=json.load(open('_site/api.json')); s=d.get('sites',[]) if isinstance(d,dict) else []; print('sites=',len(s))"
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
