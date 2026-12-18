@@ -27,8 +27,7 @@ jobs:
           python3 - <<'PY'
           import json, glob, os, shutil
           def is_hn(site):
-              t = str(site.get('key','')) + str(site.get('name',''))
-              return '红牛' in t or 'hongniu' in t.lower()
+              return str(site.get('key','')) == 'hongniu'
           cands = []
           for p in sorted(glob.glob('_unzip/**/api.json', recursive=True)):
               try:
